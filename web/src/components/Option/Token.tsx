@@ -1,12 +1,12 @@
 import { type FC, useState } from "react";
-import { type ZapperTokenBalance } from "~/types/zapper";
+import { type TokenBalance } from "~/types/balances";
 import { AddTokenModal } from "../modals/AddTokenModal";
 import { useGiftItems } from "~/contexts/GiftItemsContext";
 import Image from "next/image";
 import { UNKNOWN_TOKEN_IMAGE } from "~/constants";
 
 interface TokenOptionProps {
-  option: ZapperTokenBalance;
+  option: TokenBalance;
 }
 
 export const TokenOption: FC<TokenOptionProps> = ({ option }) => {

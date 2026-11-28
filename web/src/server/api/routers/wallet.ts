@@ -1,158 +1,149 @@
 import { z } from "zod";
+import { toTokens, ZERO_ADDRESS } from "thirdweb";
 
 import { createTRPCRouter, publicProcedure } from "~/server/api/trpc";
 import { env } from "~/env";
-import { type ZapperNFTResponse, type ZapperPortfolioResponse, type WalletBalancesResponse, type ZapperTokenBalance } from "~/types/zapper";
+import { CHAIN, UNKNOWN_TOKEN_IMAGE } from "~/constants";
+import { customTokenList } from "~/constants/token_lists/custon";
+import { type WalletBalancesResponse, type TokenBalance, type WalletNft } from "~/types/balances";
 
-interface CollectionsResponse {
-  data: {
-    nftUsersCollections: {
-      edges: Array<{
-        node: {
-          id: string;
-        };
-      }>;
-    };
-  };
-  errors?: Array<{ message: string }>;
+// Token + NFT balances come from thirdweb Insight (https://insight.thirdweb.com),
+// token logos from thirdweb Bridge. Both authenticate with the existing client id.
+const INSIGHT_URL = "https://insight.thirdweb.com/v1";
+const BRIDGE_TOKENS_URL = "https://bridge.thirdweb.com/v1/tokens";
+const NATIVE_TOKEN = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+const NFT_SEARCH_LIMIT = 200;
+
+interface InsightToken {
+  token_address: string;
+  balance: string;
+  name?: string;
+  symbol?: string;
+  decimals?: number;
+  price_data?: { usd_value?: number | null };
 }
 
-interface ComputeBalancesResponse {
-  data: {
-    computeTokenBalances: {
-      jobId: string;
-    };
-  };
-  errors?: Array<{ message: string }>;
+interface InsightNft {
+  contract_address: string;
+  token_id: string;
+  token_type: string;
+  name?: string;
+  description?: string;
+  image_url?: string;
+  collection?: { name?: string };
+  contract?: { name?: string };
 }
 
-interface JobStatusResponse {
-  data: {
-    balanceJobStatus: {
-      status: "pending" | "completed" | "failed";
-    };
-  };
-  errors?: Array<{ message: string }>;
+async function thirdwebGet<T>(url: string): Promise<T> {
+  const res = await fetch(url, {
+    headers: { "x-client-id": env.NEXT_PUBLIC_THIRDWEB_CLIENT_ID },
+  });
+  if (res.status === 429) {
+    throw new Error("Rate limit exceeded. Please try again later.");
+  }
+  if (!res.ok) {
+    throw new Error(`thirdweb request failed (${res.status})`);
+  }
+  return res.json() as Promise<T>;
 }
 
-// In-memory store for rate limiting
-const lastComputeRequestByAddress = new Map<string, number>();
-const COMPUTE_COOLDOWN_MS = 30000; // 30 seconds between compute requests per address
+// Logo lookups are per-token, so cache them for the life of the server instance.
+const logoCache = new Map<string, string>();
 
-// Feature flag to disable balance computation
-const ENABLE_BALANCE_COMPUTATION = true
+async function getTokenLogo(tokenAddress: string): Promise<string> {
+  const key = tokenAddress.toLowerCase();
+  const cached = logoCache.get(key);
+  if (cached) return cached;
+
+  const listed = customTokenList.tokens.find(
+    (t) => t.chainId === CHAIN.id && t.address.toLowerCase() === key,
+  );
+  let logo = listed?.logoURI;
+  if (!logo) {
+    try {
+      const { data } = await thirdwebGet<{ data: Array<{ iconUri?: string }> }>(
+        `${BRIDGE_TOKENS_URL}?chainId=${CHAIN.id}&tokenAddress=${key}`,
+      );
+      logo = data[0]?.iconUri;
+    } catch {
+      // fall through to the placeholder
+    }
+  }
+  // Bridge sometimes returns placeholders like "missing_large.png"; next/image needs absolute https URLs.
+  if (!logo?.startsWith("https://")) logo = UNKNOWN_TOKEN_IMAGE;
+  logoCache.set(key, logo);
+  return logo;
+}
+
+async function getTokenBalances(address: string): Promise<TokenBalance[]> {
+  const params = new URLSearchParams({
+    owner_address: address,
+    chain_id: String(CHAIN.id),
+    metadata: "true",
+    include_native: "true",
+    include_spam: "false",
+    // Only tokens with a price: hides airdropped junk. Unpriced tokens can
+    // still be added by pasting the contract address.
+    include_without_price: "false",
+    sort_by: "usd_value",
+    sort_order: "desc",
+    limit: "100",
+  });
+  const { data } = await thirdwebGet<{ data: InsightToken[] }>(`${INSIGHT_URL}/tokens?${params.toString()}`);
+  const network = CHAIN.name ?? "Base";
+
+  const balances = await Promise.all(data.map(async (t): Promise<TokenBalance> => {
+    // The app represents native ETH as the zero address.
+    const isNative = t.token_address.toLowerCase() === NATIVE_TOKEN;
+    const tokenAddress = isNative ? ZERO_ADDRESS : t.token_address;
+    const decimals = t.decimals ?? 18;
+    return {
+      address,
+      network,
+      token: {
+        balance: toTokens(BigInt(t.balance), decimals),
+        balanceUSD: t.price_data?.usd_value ?? 0,
+        baseToken: {
+          address: tokenAddress,
+          symbol: t.symbol ?? "",
+          name: t.name ?? "",
+          decimals,
+          network,
+          imgUrl: await getTokenLogo(t.token_address),
+        },
+      },
+    };
+  }));
+
+  return balances.sort((a, b) => b.token.balanceUSD - a.token.balanceUSD);
+}
+
+function toWalletNft(n: InsightNft): WalletNft {
+  return {
+    tokenId: n.token_id,
+    tokenType: n.token_type?.toLowerCase() === "erc1155" ? "erc1155" : "erc721",
+    name: n.name ?? `#${n.token_id}`,
+    description: n.description ?? "",
+    imageUrl: n.image_url ?? undefined,
+    collection: {
+      name: n.collection?.name ?? n.contract?.name ?? "",
+      address: n.contract_address,
+    },
+  };
+}
+
+async function getNfts(address: string, page: number, limit: number) {
+  const params = new URLSearchParams({
+    owner_address: address,
+    chain_id: String(CHAIN.id),
+    limit: String(limit),
+    page: String(page),
+  });
+  const { data } = await thirdwebGet<{ data: InsightNft[] }>(`${INSIGHT_URL}/nfts?${params.toString()}`);
+  return data.map(toWalletNft);
+}
 
 export const walletRouter = createTRPCRouter({
-  computeBalances: publicProcedure
-    .input(z.object({
-      address: z.string(),
-    }))
-    .mutation(async ({ input }) => {
-      if (!ENABLE_BALANCE_COMPUTATION) {
-        throw new Error("Balance computation is currently disabled");
-      }
-
-      // Check if we're within the cooldown period
-      const lastRequest = lastComputeRequestByAddress.get(input.address);
-      const now = Date.now();
-      if (lastRequest && now - lastRequest < COMPUTE_COOLDOWN_MS) {
-        const remainingCooldown = Math.ceil((COMPUTE_COOLDOWN_MS - (now - lastRequest)) / 1000);
-        throw new Error(`Please wait ${remainingCooldown} seconds before requesting another balance computation`);
-      }
-
-      const computeQuery = `
-        mutation ComputeTokenBalances($input: PortfolioInput!) {
-          computeTokenBalances(input: $input) {
-            jobId
-          }
-        }
-      `;
-
-      const computeResponse = await fetch("https://public.zapper.xyz/graphql", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Basic ${Buffer.from(env.ZAPPER_API_KEY).toString('base64')}`,
-        },
-        body: JSON.stringify({
-          query: computeQuery,
-          variables: {
-            input: {
-              addresses: [input.address],
-              networks: ["BASE_MAINNET"],
-            },
-          },
-        }),
-      });
-
-      if (computeResponse.status === 429) {
-        throw new Error("Rate limit exceeded. Please try again later.");
-      }
-
-      const computeData = await computeResponse.json() as ComputeBalancesResponse;
-
-      if (computeData.errors) {
-        const errorMessage = computeData.errors[0]?.message;
-        if (errorMessage?.toLowerCase().includes("rate limit")) {
-          throw new Error("Rate limit exceeded. Please try again later.");
-        }
-        throw new Error(errorMessage ?? "Failed to compute balances");
-      }
-
-      // Update the last request timestamp
-      lastComputeRequestByAddress.set(input.address, now);
-
-      return { jobId: computeData.data.computeTokenBalances.jobId };
-    }),
-
-  checkBalanceStatus: publicProcedure
-    .input(z.object({
-      jobId: z.string(),
-    }))
-    .query(async ({ input }) => {
-      if (!ENABLE_BALANCE_COMPUTATION) {
-        throw new Error("Balance computation is currently disabled");
-      }
-
-      const statusQuery = `
-        query BalanceJobStatus($jobId: String!) {
-          balanceJobStatus(jobId: $jobId) {
-            status
-          }
-        }
-      `;
-
-      const statusResponse = await fetch("https://public.zapper.xyz/graphql", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Basic ${Buffer.from(env.ZAPPER_API_KEY).toString('base64')}`,
-        },
-        body: JSON.stringify({
-          query: statusQuery,
-          variables: { jobId: input.jobId },
-        }),
-      });
-
-      if (statusResponse.status === 429) {
-        throw new Error("Rate limit exceeded. Please try again later.");
-      }
-
-      const statusData = await statusResponse.json() as JobStatusResponse;
-
-      if (statusData.errors) {
-        const errorMessage = statusData.errors[0]?.message;
-        if (errorMessage?.toLowerCase().includes("rate limit")) {
-          throw new Error("Rate limit exceeded. Please try again later.");
-        }
-        throw new Error(errorMessage ?? "Failed to check job status");
-      }
-
-      return {
-        status: statusData.data.balanceJobStatus.status,
-      };
-    }),
-
   getBalances: publicProcedure
     .input(z.object({ 
       address: z.string(),
@@ -163,180 +154,35 @@ export const walletRouter = createTRPCRouter({
       search: z.string().optional()
     }))
     .query(async ({ input }): Promise<WalletBalancesResponse> => {
-      const portfolioQuery = `
-        query GetCompletePortfolio($addresses: [Address!]!, $networks: [Network!]) {
-          portfolio(addresses: $addresses, networks: $networks) {
-            tokenBalances {
-              address
-              network
-              token {
-                balanceUSD
-                balance
-                baseToken {
-                  address
-                  symbol
-                  network
-                  imgUrl
-                  name
-                  decimals
-                }
-              }
-            }
-            nftBalances {
-              network
-              balanceUSD
-            }
-            totals {
-              total
-              totalWithNFT
-              totalByNetwork {
-                network
-                total
-              }
-            }
-          }
-        }
-      `;
+      const page = input.cursor?.nftsAfter ? Number(input.cursor.nftsAfter) : 0;
+      // Tokens are only rendered from the first page; skip refetching them when paging NFTs.
+      const tokenBalancesPromise = page === 0 ? getTokenBalances(input.address) : Promise.resolve([]);
 
-      const collectionsQuery = `
-        query GetCollections($owners: [Address!]!, $network: Network, $search: String) {
-          nftUsersCollections(owners: $owners, network: $network, search: $search) {
-            edges {
-              node {
-                id
-              }
-            }
-          }
-        }
-      `;
+      const search = input.search?.trim().toLowerCase();
+      if (search) {
+        // Insight has no NFT text search, so filter one large page by name/collection.
+        const [tokenBalances, nfts] = await Promise.all([
+          tokenBalancesPromise,
+          getNfts(input.address, 0, NFT_SEARCH_LIMIT),
+        ]);
+        return {
+          tokenBalances,
+          nfts: nfts.filter((n) =>
+            n.name.toLowerCase().includes(search) || n.collection.name.toLowerCase().includes(search),
+          ),
+          nftPageInfo: { hasNextPage: false, endCursor: "" },
+        };
+      }
 
-      const nftQuery = `
-        query GetNFTs($owners: [Address!]!, $network: Network, $first: Int, $after: String, $collectionIds: [ID!]) {
-          nftUsersTokens(owners: $owners, network: $network, first: $first, after: $after, collectionIds: $collectionIds) {
-            pageInfo {
-              hasNextPage
-              endCursor
-            }
-            edges {
-              node {
-                tokenId
-                name
-                description
-                collection {
-                  name
-                  address
-                  floorPrice {
-                    valueUsd
-                  }
-                }
-                estimatedValue {
-                  valueUsd
-                }
-                lastSale {
-                  valueUsd
-                }
-                mediasV3 {
-                  images {
-                    edges {
-                      node {
-                        original
-                        thumbnail
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      `;
-
-      const baseVariables = {
-        addresses: [input.address],
-        owners: [input.address],
-        networks: ["BASE_MAINNET"],
-        network: "BASE_MAINNET",
-      };
-
-      const [portfolioResponse, collectionsResponse] = await Promise.all([
-        fetch("https://public.zapper.xyz/graphql", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Basic ${Buffer.from(env.ZAPPER_API_KEY).toString('base64')}`,
-          },
-          body: JSON.stringify({
-            query: portfolioQuery,
-            variables: baseVariables,
-          }),
-        }),
-        input.search ? fetch("https://public.zapper.xyz/graphql", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Basic ${Buffer.from(env.ZAPPER_API_KEY).toString('base64')}`,
-          },
-          body: JSON.stringify({
-            query: collectionsQuery,
-            variables: {
-              ...baseVariables,
-              search: input.search,
-            },
-          }),
-        }) : Promise.resolve(null)
+      const [tokenBalances, nfts] = await Promise.all([
+        tokenBalancesPromise,
+        getNfts(input.address, page, input.nftsFirst),
       ]);
-
-      const [portfolioData, collectionsData] = await Promise.all([
-        portfolioResponse.json() as Promise<ZapperPortfolioResponse>,
-        collectionsResponse ? (collectionsResponse.json() as Promise<CollectionsResponse>) : null,
-      ]);
-
-      if (portfolioData.errors) {
-        throw new Error(portfolioData.errors[0]?.message ?? "Failed to fetch portfolio data");
-      }
-
-      if (collectionsData?.errors) {
-        throw new Error(collectionsData.errors[0]?.message ?? "Failed to fetch collections data");
-      }
-
-      // Get collection IDs if we performed a search
-      const collectionIds = collectionsData?.data.nftUsersCollections.edges.map(edge => edge.node.id);
-
-      // Only fetch NFTs if we either have no search term or have found matching collections
-      const nftResponse = (!input.search || (collectionIds && collectionIds.length > 0)) ? 
-        await fetch("https://public.zapper.xyz/graphql", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Basic ${Buffer.from(env.ZAPPER_API_KEY).toString('base64')}`,
-          },
-          body: JSON.stringify({
-            query: nftQuery,
-            variables: {
-              ...baseVariables,
-              first: input.nftsFirst,
-              after: input.cursor?.nftsAfter,
-              ...(collectionIds ? { collectionIds } : {}),
-            },
-          }),
-        }) : null;
-
-      const nftData = nftResponse ? (await nftResponse.json() as ZapperNFTResponse) : null;
-
-      if (nftData?.errors) {
-        throw new Error(nftData.errors[0]?.message ?? "Failed to fetch NFT data");
-      }
-
-      const { portfolio } = portfolioData.data;
-      const tokenBalances = portfolio.tokenBalances as unknown as ZapperTokenBalance[];
-      const nfts = nftData?.data.nftUsersTokens.edges.map(edge => edge.node) ?? [];
-      const nftPageInfo = nftData?.data.nftUsersTokens.pageInfo ?? { hasNextPage: false, endCursor: "" };
-
+      const hasNextPage = nfts.length === input.nftsFirst;
       return {
-        ...portfolio,
         tokenBalances,
         nfts,
-        nftPageInfo,
+        nftPageInfo: { hasNextPage, endCursor: hasNextPage ? String(page + 1) : "" },
       };
     }),
 });

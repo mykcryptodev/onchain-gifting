@@ -8,7 +8,6 @@ export const env = createEnv({
    */
   server: {
     NODE_ENV: z.enum(["development", "test", "production"]),
-    ZAPPER_API_KEY: z.string(),
     THIRDWEB_ENGINE_ACCESS_TOKEN: z.string(),
     THIRDWEB_ENGINE_URL: z.string(),
     GHOST_QUERY_URL: z.string(),
@@ -34,7 +33,6 @@ export const env = createEnv({
     NODE_ENV: process.env.NODE_ENV,
     NEXT_PUBLIC_THIRDWEB_CLIENT_ID: process.env.NEXT_PUBLIC_THIRDWEB_CLIENT_ID,
     NEXT_PUBLIC_ONCHAIN_API_KEY: process.env.NEXT_PUBLIC_ONCHAIN_API_KEY,
-    ZAPPER_API_KEY: process.env.ZAPPER_API_KEY,
     THIRDWEB_ENGINE_ACCESS_TOKEN: process.env.THIRDWEB_ENGINE_ACCESS_TOKEN,
     THIRDWEB_ENGINE_URL: process.env.THIRDWEB_ENGINE_URL,
     GHOST_QUERY_URL: process.env.GHOST_QUERY_URL,
