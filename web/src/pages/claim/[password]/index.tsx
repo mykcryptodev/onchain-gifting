@@ -1,4 +1,4 @@
-import { IdentityCard, Name } from "@coinbase/onchainkit/identity";
+import { Profile } from "~/components/utils/Profile";
 import { useCallback, useEffect, useMemo } from "react";
 import { useState } from "react";
 import { getContract } from "thirdweb";
@@ -136,7 +136,7 @@ export default function Claim() {
       </h1>
       <p className="text-center text-gray-600">You have been sent an onchain gift pack from</p>
       {pack?.creator && (
-        <IdentityCard address={pack.creator as `0x${string}`} className="flex items-center border-none px-4 py-2 rounded-md bg-white" />
+        <div className="flex items-center px-4 py-2 rounded-md bg-white font-bold"><Profile address={pack.creator} avatarSize={8} /></div>
       )}
       <p className="text-center text-gray-600">they said...</p>
       <p className="text-lg font-bold text-center max-w-xl">{passwordWithoutSalt}</p>
@@ -156,7 +156,7 @@ export default function Claim() {
                   <div className="text-sm text-gray-600 flex flex flex-col gap-2">
                     <span>You have connected with</span>
                     {address && (
-                      <IdentityCard address={address} className="p-2 bg-white" />
+                      <div className="p-2 bg-white rounded-md font-bold"><Profile address={address} avatarSize={8} /></div>
                     )}
                   </div>
                 </div>

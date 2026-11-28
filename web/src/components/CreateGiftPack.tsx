@@ -1,5 +1,5 @@
 import { useMemo, useEffect, useState, useCallback } from "react";
-import { Transaction, TransactionButton, TransactionStatusLabel, TransactionStatus, TransactionStatusAction, type LifecycleStatus } from "@coinbase/onchainkit/transaction"
+import { TransactionButton, type Call } from "./utils/TransactionButton";
 import { encode, getContract, keccak256, ZERO_ADDRESS } from "thirdweb";
 import { CHAIN, GIFT_PACK_ADDRESS, CLIENT } from "~/constants";
 import { createPack } from "~/thirdweb/8453/0x1b6e902360035ac523e27d8fe69140a271ab9e7c";
@@ -21,12 +21,6 @@ type Props = {
   hash: Hex | undefined;
 };
 
-type Call = {
-  to: `0x${string}`;
-  data: `0x${string}`;
-  value: bigint;
-};
-
 export function CreateGiftPack({ erc20s, erc721s, erc1155s, ethAmount, hash }: Props) {
   const { address } = useAccount();
   const [erc20sWithSufficientAllowance, setErc20sWithSufficientAllowance] = useState<string[]>([]);
@@ -39,14 +33,12 @@ export function CreateGiftPack({ erc20s, erc721s, erc1155s, ethAmount, hash }: P
   const [isCreated, setIsCreated] = useState(false);
   const utils = api.useUtils();
 
-  const handleOnStatus = useCallback((status: LifecycleStatus) => { 
-    if (status.statusName === 'success') {
-      toast.success('Gift pack created!');
-      setIsCreated(true);
-      // Refresh balances after successful gift pack creation
-      void utils.wallet.getBalances.invalidate();
-    }
-  }, [utils]); 
+  const handleOnSuccess = useCallback(() => {
+    toast.success('Gift pack created!');
+    setIsCreated(true);
+    // Refresh balances after successful gift pack creation
+    void utils.wallet.getBalances.invalidate();
+  }, [utils]);
 
   useEffect(() => {
     const checkAllowances = async () => {
@@ -194,21 +186,14 @@ export function CreateGiftPack({ erc20s, erc721s, erc1155s, ethAmount, hash }: P
 
   return (
     <div className="p-4 flex flex-col items-center justify-center">
-      <Transaction
+      <TransactionButton
         calls={calls}
         isSponsored
-        onStatus={handleOnStatus}
-      >
-        <TransactionButton 
-          text="Create Gift Pack"
-          disabled={!calls.length || !hash || isHashUsed}
-          className="px-4 py-2 text-lg font-bold text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:bg-gray-400"
-        />
-        <TransactionStatus>
-          <TransactionStatusLabel />
-          <TransactionStatusAction />
-        </TransactionStatus>
-      </Transaction>
+        onSuccess={handleOnSuccess}
+        text="Create Gift Pack"
+        disabled={!calls.length || !hash || isHashUsed}
+        className="px-4 py-2 text-lg font-bold text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:bg-gray-400"
+      />
       {isCreated && (
         <div className="mt-4 flex flex-col items-center gap-2">
           <p className="text-sm text-gray-600">Share this link with the recipient:</p>

@@ -1,11 +1,4 @@
-import {
-  Transaction,
-  TransactionButton,
-  TransactionStatus,
-  TransactionStatusAction,
-  TransactionStatusLabel,
-  type LifecycleStatus 
-} from "@coinbase/onchainkit/transaction"
+import { TransactionButton } from "~/components/utils/TransactionButton";
 import { useCallback, useMemo, type FC } from "react";
 import { CLIENT } from "~/constants";
 import { GIFT_PACK_ADDRESS } from "~/constants";
@@ -23,15 +16,14 @@ type Props = {
 export const Reclaim: FC<Props> = ({ tokenId, onReclaimed }) => {
   const { address } = useAccount();
 
-  const handleOnStatus = useCallback((status: LifecycleStatus) => { 
-    if (status.statusName === 'success') {
-      toast.success('Gift pack items reclaimed!');
-      onReclaimed();
-    }
-    if (status.statusName === 'error') {
-      toast.error('Error reclaiming gift pack items');
-    }
-  }, [onReclaimed]); 
+  const handleOnSuccess = useCallback(() => {
+    toast.success('Gift pack items reclaimed!');
+    onReclaimed();
+  }, [onReclaimed]);
+
+  const handleOnError = useCallback(() => {
+    toast.error('Error reclaiming gift pack items');
+  }, []);
 
   const calls = useMemo(async () => {
     const tx = openPackAsOwner({
@@ -53,19 +45,13 @@ export const Reclaim: FC<Props> = ({ tokenId, onReclaimed }) => {
   }, [tokenId, address]);
 
   return (
-    <Transaction
+    <TransactionButton
       calls={calls}
       isSponsored
-      onStatus={handleOnStatus}
-    >
-      <TransactionButton 
-        text="Reclaim Gift Pack"
-        className="px-2 py-1 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:bg-gray-400"
-      />
-      <TransactionStatus>
-        <TransactionStatusLabel />
-        <TransactionStatusAction />
-      </TransactionStatus>
-    </Transaction>
+      onSuccess={handleOnSuccess}
+      onError={handleOnError}
+      text="Reclaim Gift Pack"
+      className="px-2 py-1 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:bg-gray-400"
+    />
   )
 }
