@@ -1,7 +1,7 @@
 import { api } from "~/utils/api";
 import { TokenOption } from "./Option/Token";
 import { type FC, useState } from "react";
-import { type WalletBalancesProps, type WalletBalancesResponse } from "~/types/zapper";
+import { type WalletBalancesProps, type WalletBalancesResponse } from "~/types/balances";
 import { NftOption } from "./Option/Nft";
 import useDebounce from "~/hooks/useDebounce";
 import { isAddress } from "viem";
@@ -147,7 +147,7 @@ export const WalletBalances: FC<WalletBalancesProps> = ({ address }) => {
         />
         <div className="grid grid-cols-2 sm:grid-cols-3 place-items-center gap-4">
           {allNfts.map((nft) => (
-            <NftOption key={nft.tokenId} nft={nft} />
+            <NftOption key={`${nft.collection.address}-${nft.tokenId}`} nft={nft} />
           ))}
           {isLoading && (
             Array.from({ length: 6 }).map((_, index: number) => (

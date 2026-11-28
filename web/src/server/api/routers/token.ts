@@ -6,7 +6,7 @@ import { base } from "thirdweb/chains";
 import { getChainMetadata } from "thirdweb/chains";
 import { NATIVE_TOKEN_ADDRESS, getContract, readContract, toTokens } from "thirdweb";
 import { customTokenList } from "~/constants/token_lists/custon";
-import { type ZapperTokenBalance } from "~/types/zapper";
+import { type TokenBalance } from "~/types/balances";
 import { balanceOf, getCurrencyMetadata } from "thirdweb/extensions/erc20";
 
 export const tokenRouter = createTRPCRouter({
@@ -57,7 +57,7 @@ export const tokenRouter = createTRPCRouter({
       const imageUrl = await tokenRouter.createCaller({}).getImage({ tokenAddress: input.tokenAddress });
       const chainName = CHAIN.name ?? "Base";
 
-      const customToken: ZapperTokenBalance = {
+      const customToken: TokenBalance = {
         address: input.tokenAddress,
         network: chainName,
         token: {

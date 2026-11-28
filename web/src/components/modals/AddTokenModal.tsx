@@ -1,12 +1,12 @@
 import { type FC, useState } from "react";
 import { useGiftItems } from "~/contexts/GiftItemsContext";
-import { type ZapperTokenBalance } from "~/types/zapper";
+import { type TokenBalance } from "~/types/balances";
 import { createPortal } from "react-dom";
 import { toUnits, ZERO_ADDRESS } from "thirdweb";
 import { isAddressEqual } from "viem";
 
 interface AddTokenModalProps {
-  token: ZapperTokenBalance;
+  token: TokenBalance;
   onClose: () => void;
 }
 

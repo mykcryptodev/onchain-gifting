@@ -8,7 +8,6 @@ import {
 import { color } from '@coinbase/onchainkit/theme';
 import {
   ConnectWallet,
-  ConnectWalletText,
   Wallet,
   WalletDropdown,
   WalletDropdownBasename, 
@@ -16,8 +15,11 @@ import {
   WalletDropdownFundLink,
   WalletDropdownLink,
 } from '@coinbase/onchainkit/wallet';
-import { useAccount } from "wagmi";
+import { useAccount, useConnect } from "wagmi";
 import Image from 'next/image';
+import { useState } from 'react';
+import { COINBASE_CONNECTOR_ID } from '~/constants/wagmi';
+import { ConnectWalletModal } from './ConnectWalletModal';
 
 type Props = {
   btnClassName?: string;
@@ -26,6 +28,14 @@ type Props = {
 
 export function WalletComponents({ btnClassName, hideText }: Props) {
   const { isConnected } = useAccount();
+  const { connect, connectors } = useConnect();
+  const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
+
+  // "Create Wallet" keeps the Coinbase smart wallet (passkey) onboarding path.
+  const createWallet = () => {
+    const coinbase = connectors.find((c) => c.id === COINBASE_CONNECTOR_ID);
+    if (coinbase) connect({ connector: coinbase });
+  };
 
   const createButtonColor = isConnected ? "bg-gray-200" : "bg-blue-600 hover:bg-blue-700";
   const connectButtonColor = isConnected ? "bg-gray-200" : "bg-gray-200 hover:bg-gray-300";
@@ -34,13 +44,11 @@ export function WalletComponents({ btnClassName, hideText }: Props) {
   return (
     <div className="flex flex-col gap-2 text-center justify-center items-center">
       <div className="flex items-center gap-2">
+        {isConnected ? (
         <Wallet>
           <ConnectWallet
             className={`p-2 ${connectButtonTextSize} font-bold text-white ${createButtonColor} rounded-md flex items-center gap-2 ${btnClassName}`}
           >
-            <ConnectWalletText>
-              <span>Create Wallet</span>
-            </ConnectWalletText>
             <Avatar className="h-6 w-6" />
             <Name />
           </ConnectWallet>
@@ -63,18 +71,26 @@ export function WalletComponents({ btnClassName, hideText }: Props) {
             <WalletDropdownDisconnect />
           </WalletDropdown>
         </Wallet>
-        {!isConnected && (
-          <ConnectWallet
-            className={`p-2 ${connectButtonTextSize} font-bold text-white ${connectButtonColor} rounded-md flex items-center gap-2`}
-          >
-            <ConnectWalletText className="text-black whitespace-nowrap">
-              <span>Connect Wallet</span>
-            </ConnectWalletText>
-            <Avatar className="h-6 w-6" />
-            <Name />
-          </ConnectWallet>
+        ) : (
+          <>
+            <button
+              onClick={createWallet}
+              className={`p-2 ${connectButtonTextSize} font-bold text-white ${createButtonColor} rounded-md flex items-center gap-2 ${btnClassName}`}
+            >
+              Create Wallet
+            </button>
+            <button
+              onClick={() => setIsConnectModalOpen(true)}
+              className={`p-2 ${connectButtonTextSize} font-bold text-black whitespace-nowrap ${connectButtonColor} rounded-md flex items-center gap-2`}
+            >
+              Connect Wallet
+            </button>
+          </>
         )}
       </div>
+      {isConnectModalOpen && !isConnected && (
+        <ConnectWalletModal onClose={() => setIsConnectModalOpen(false)} />
+      )}
       {!isConnected && !hideText && (
         <p className="text-center text-gray-600 max-w-xs text-sm">
           Create a wallet with 

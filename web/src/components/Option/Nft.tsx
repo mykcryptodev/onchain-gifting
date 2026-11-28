@@ -1,21 +1,23 @@
 import { useMemo, type FC } from "react";
 import { useGiftItems } from "~/contexts/GiftItemsContext";
-import { type ZapperNFT } from "~/types/zapper";
+import { type WalletNft } from "~/types/balances";
 import { ImageWithFallback } from "../utils/ImageWithFallback";
 
 interface NftOptionProps {
-  nft: ZapperNFT;
+  nft: WalletNft;
 }
 
 export const NftOption: FC<NftOptionProps> = ({ nft }) => {
-  const imageUrl = nft.mediasV3?.images?.edges?.[0]?.node?.original ?? undefined;
-  const { addERC721, removeERC721, selectedAssets } = useGiftItems();
+  const imageUrl = nft.imageUrl;
+  const { addERC721, removeERC721, addERC1155, removeERC1155, selectedAssets } = useGiftItems();
+  const isErc1155 = nft.tokenType === "erc1155";
   const assetIsSelected = useMemo(() => {
-    const asset = selectedAssets.erc721.find((erc721) => 
-      erc721.token === nft.collection.address && erc721.tokenId === nft.tokenId
+    const list = isErc1155 ? selectedAssets.erc1155 : selectedAssets.erc721;
+    const asset = list.find((item) => 
+      item.token === nft.collection.address && item.tokenId === nft.tokenId
     );
     return !!asset;
-  }, [selectedAssets, nft]);
+  }, [selectedAssets, nft, isErc1155]);
 
   return (
     <div className="flex flex-col gap-2 w-full max-w-[200px]">
@@ -31,23 +33,16 @@ export const NftOption: FC<NftOptionProps> = ({ nft }) => {
         <p className="text-xs text-gray-500 truncate" title={nft.collection.name}>
           {nft.collection.name}
         </p>
-        {nft.estimatedValue?.valueUsd && (
-          <p className="text-xs text-gray-500">
-            {nft.estimatedValue.valueUsd.toLocaleString('en-US', {
-              style: 'currency',
-              currency: 'USD',
-            })}
-          </p>
-        )}
         
         {assetIsSelected ? (
           <button 
             className="mt-1 px-3 py-1 text-xs font-medium text-red-600 border border-red-600 rounded-md hover:bg-red-50 w-full text-center"
             onClick={() => {
-              removeERC721(
-                nft.collection.address,
-                nft.tokenId,
-              );
+              if (isErc1155) {
+                removeERC1155(nft.collection.address, nft.tokenId);
+              } else {
+                removeERC721(nft.collection.address, nft.tokenId);
+              }
             }}
           >
             Remove
@@ -56,11 +51,11 @@ export const NftOption: FC<NftOptionProps> = ({ nft }) => {
           <button 
             className="mt-1 px-3 py-1 text-xs font-medium text-blue-600 border border-blue-600 rounded-md hover:bg-blue-50 w-full text-center"
             onClick={() => {
-              addERC721(
-                nft.collection.address,
-                nft.tokenId,
-                nft.estimatedValue?.valueUsd,
-              );
+              if (isErc1155) {
+                addERC1155(nft.collection.address, nft.tokenId, "1");
+              } else {
+                addERC721(nft.collection.address, nft.tokenId);
+              }
             }}
           >
             Add
