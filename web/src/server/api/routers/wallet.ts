@@ -105,8 +105,8 @@ async function getTokenBalances(address: string): Promise<TokenBalance[]> {
         balanceUSD: t.price_data?.usd_value ?? 0,
         baseToken: {
           address: tokenAddress,
-          symbol: t.symbol ?? "",
-          name: t.name ?? "",
+          symbol: isNative ? "ETH" : t.symbol ?? "",
+          name: isNative ? "Ether" : t.name ?? "",
           decimals,
           network,
           imgUrl: await getTokenLogo(t.token_address),

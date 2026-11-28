@@ -18,13 +18,11 @@ export const TokenOption: FC<TokenOptionProps> = ({ option }) => {
 
   const formatBalance = (value: string) => {
     const num = parseFloat(value);
-    if (num < 0.01) {
-      const str = num.toString();
-      const pattern = /^0\.0*[1-9]/;
-      const match = pattern.exec(str);
-      if (match) {
-        return num.toFixed(match[0].length - 2);
-      }
+    if (num > 0 && num < 0.01) {
+      // `value` is a plain decimal string; keep the first few significant digits
+      // instead of going through Number (which yields "1.3e-14").
+      const match = /^0\.0*[1-9]\d{0,3}/.exec(value);
+      if (match) return match[0];
     }
     return num.toLocaleString();
   };
