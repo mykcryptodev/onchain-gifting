@@ -1,12 +1,7 @@
-import { AccountAvatar } from "thirdweb/react"
-
-import { AccountName, Blobbie } from "thirdweb/react"
-import { Name as OckName, Avatar as OckAvatar } from "@coinbase/onchainkit/identity"
-
-import { AccountProvider } from "thirdweb/react"
-import { CHAIN, CLIENT } from "~/constants"
+import { AccountAvatar, AccountName, AccountProvider, Blobbie } from "thirdweb/react"
+import { CLIENT } from "~/constants"
 import { type FC } from "react"
-import { type Chain } from "viem"
+
 type Props = {
   address: string;
   avatarSize?: number;
@@ -16,6 +11,10 @@ type AvatarProps = {
   address: string
   size: number
 }
+
+export const shortenAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
+
+// Names/avatars resolve via thirdweb social profiles (ENS, Basenames, Farcaster, Lens).
 export const Avatar: FC<AvatarProps> = ({ address, size }) => {
   return (
     <AccountProvider
@@ -28,12 +27,7 @@ export const Avatar: FC<AvatarProps> = ({ address, size }) => {
           <div className={`h-${size} w-${size} rounded-full bg-gray-200 animate-pulse`} />
         }
         fallbackComponent={
-          <OckAvatar
-            address={address as `0x${string}`}
-            chain={CHAIN as unknown as Chain}
-            className={`rounded-full h-${size} w-${size}`}
-            defaultComponent={<Blobbie address={address} className={`h-${size} w-${size}`} />}
-          />
+          <Blobbie address={address} className={`rounded-full h-${size} w-${size}`} />
         }
       />
     </AccountProvider>
@@ -50,12 +44,7 @@ export const Name: FC<Props> = ({ address }) => {
         loadingComponent={
           <div className="h-6 w-24 rounded-lg bg-gray-200 animate-pulse" />
         }
-        fallbackComponent={
-          <OckName
-            address={address as `0x${string}`}
-            chain={CHAIN as unknown as Chain}
-          />
-        }
+        fallbackComponent={<span>{shortenAddress(address)}</span>}
       />
     </AccountProvider>
   )

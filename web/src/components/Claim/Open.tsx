@@ -3,15 +3,16 @@ import { getContract, encode } from "thirdweb";
 import { CHAIN, CLIENT, GIFT_PACK_ADDRESS } from "~/constants";
 import { openPackWithPassword } from "~/thirdweb/8453/0x1b6e902360035ac523e27d8fe69140a271ab9e7c";
 import { useAccount } from "wagmi";
-import { Transaction, TransactionButton, TransactionStatus, TransactionStatusAction, TransactionStatusLabel } from "@coinbase/onchainkit/transaction";
+import { TransactionButton } from "~/components/utils/TransactionButton";
 import { api } from "~/utils/api";
-import { cn } from "@coinbase/onchainkit/theme";
 
 type Props = {
   password: string;
   onClaimStarted: () => void;
   btnClassName?: string;
 }
+const cn = (...classes: Array<string | undefined>) => classes.filter(Boolean).join(" ");
+
 export const Open: FC<Props> = ({ password, onClaimStarted, btnClassName }) => {
   const { isConnected, address } = useAccount();
   const { mutateAsync: open, isPending } = api.engine.openPack.useMutation();
@@ -64,20 +65,13 @@ export const Open: FC<Props> = ({ password, onClaimStarted, btnClassName }) => {
           {!isPending && !isClaiming && "Open Gift Pack"}
         </button>
       ) : (
-        <Transaction
+        <TransactionButton
           calls={calls}
           isSponsored
-        >
-          <TransactionButton 
-            disabled={isPending || !address}
-            text="Open Gift Pack"
-            className={cn("text-sm px-2 py-1 -mb-1 font-bold text-white bg-yellow-600 rounded-md hover:bg-yellow-700 w-fit disabled:bg-gray-400", btnClassName)}
-          />
-          <TransactionStatus>
-            <TransactionStatusLabel />
-            <TransactionStatusAction />
-          </TransactionStatus>
-        </Transaction>
+          disabled={isPending || !address}
+          text="Open Gift Pack"
+          className={cn("text-sm px-2 py-1 -mb-1 font-bold text-white bg-yellow-600 rounded-md hover:bg-yellow-700 w-fit disabled:bg-gray-400", btnClassName)}
+        />
       )}
       {!isClaiming && (
         <div className="flex items-center gap-2 mt-2">

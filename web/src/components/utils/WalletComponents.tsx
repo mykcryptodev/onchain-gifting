@@ -1,21 +1,6 @@
-import {
-  Address,
-  Avatar,
-  Name,
-  Identity,
-  EthBalance,
-} from '@coinbase/onchainkit/identity';
-import { color } from '@coinbase/onchainkit/theme';
-import {
-  ConnectWallet,
-  Wallet,
-  WalletDropdown,
-  WalletDropdownBasename, 
-  WalletDropdownDisconnect,
-  WalletDropdownFundLink,
-  WalletDropdownLink,
-} from '@coinbase/onchainkit/wallet';
-import { useAccount, useConnect } from "wagmi";
+import { useAccount, useBalance, useConnect, useDisconnect } from "wagmi";
+import { formatEther } from "viem";
+import { Avatar, Name, shortenAddress } from './Profile';
 import Image from 'next/image';
 import { useState } from 'react';
 import { COINBASE_CONNECTOR_ID } from '~/constants/wagmi';
@@ -27,9 +12,20 @@ type Props = {
 }
 
 export function WalletComponents({ btnClassName, hideText }: Props) {
-  const { isConnected } = useAccount();
+  const { isConnected, address } = useAccount();
   const { connect, connectors } = useConnect();
+  const { disconnect } = useDisconnect();
+  const { data: balance } = useBalance({ address });
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const copyAddress = () => {
+    if (!address) return;
+    void navigator.clipboard.writeText(address);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
 
   // "Create Wallet" keeps the Coinbase smart wallet (passkey) onboarding path.
   const createWallet = () => {
@@ -44,33 +40,40 @@ export function WalletComponents({ btnClassName, hideText }: Props) {
   return (
     <div className="flex flex-col gap-2 text-center justify-center items-center">
       <div className="flex items-center gap-2">
-        {isConnected ? (
-        <Wallet>
-          <ConnectWallet
-            className={`p-2 ${connectButtonTextSize} font-bold text-white ${createButtonColor} rounded-md flex items-center gap-2 ${btnClassName}`}
-          >
-            <Avatar className="h-6 w-6" />
-            <Name />
-          </ConnectWallet>
-          <WalletDropdown className="z-20">
-            <Identity className="px-4 pt-3 pb-2" hasCopyAddressOnClick>
-              <Avatar />
-              <Name />
-              <Address className={color.foregroundMuted} />
-              <EthBalance />
-            </Identity>
-            <WalletDropdownBasename />
-            <WalletDropdownFundLink />
-            <WalletDropdownLink
-              icon={"wallet"}
-              href="https://wallet.coinbase.com"
-              rel="noopener noreferrer"
+        {isConnected && address ? (
+          <div className="relative">
+            <button
+              onClick={() => setIsDropdownOpen((open) => !open)}
+              className={`p-2 ${connectButtonTextSize} font-bold text-black ${createButtonColor} rounded-md flex items-center gap-2 ${btnClassName}`}
             >
-              View Funds
-            </WalletDropdownLink> 
-            <WalletDropdownDisconnect />
-          </WalletDropdown>
-        </Wallet>
+              <Avatar address={address} size={6} />
+              <Name address={address} />
+            </button>
+            {isDropdownOpen && (
+              <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-64 z-20 bg-white rounded-lg shadow-lg border border-gray-100 p-4 flex flex-col gap-3 text-left">
+                <div className="flex items-center gap-2">
+                  <Avatar address={address} size={10} />
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-bold truncate"><Name address={address} /></span>
+                    <button onClick={copyAddress} className="text-sm text-gray-500 hover:text-gray-700 text-left">
+                      {copied ? "Copied!" : shortenAddress(address)}
+                    </button>
+                  </div>
+                </div>
+                {balance && (
+                  <p className="text-sm text-gray-700">
+                    {Number(formatEther(balance.value)).toLocaleString(undefined, { maximumFractionDigits: 5 })} ETH
+                  </p>
+                )}
+                <button
+                  onClick={() => { setIsDropdownOpen(false); disconnect(); }}
+                  className="text-sm font-medium text-red-600 border border-red-600 rounded-md px-3 py-1 hover:bg-red-50"
+                >
+                  Disconnect
+                </button>
+              </div>
+            )}
+          </div>
         ) : (
           <>
             <button

@@ -3,7 +3,9 @@ import { useReadContract } from "thirdweb/react";
 import { CHAIN, CLIENT, UNKNOWN_TOKEN_IMAGE } from "~/constants";
 import { api } from "~/utils/api";
 import { getContract, toTokens, ZERO_ADDRESS } from "thirdweb";
-import { type Token, TokenRow } from '@coinbase/onchainkit/token';
+import Image from "next/image";
+
+type Token = { address: string; chainId: number; decimals: number; name: string; symbol: string; image: string };
 import { isAddressEqual } from "viem";
 type Props = {
   tokenAddress: string;
@@ -53,10 +55,14 @@ export const ClaimedToken: FC<Props> = ({ tokenAddress, amount }) => {
   const token = isAddressEqual(tokenAddress as `0x${string}`, ZERO_ADDRESS) ? ethToken : erc20Token;
 
   return (
-    <TokenRow 
-      className="w-full rounded-lg min-w-[300px]"
-      token={token} 
-      amount={toTokens(BigInt(amount), tokenDecimals ?? 18)} 
-    />
+    <div className="w-full rounded-lg min-w-[300px] flex items-center justify-between gap-2 px-4 py-2 bg-white">
+      <div className="flex items-center gap-2">
+        <Image src={token.image} alt={token.symbol} width={32} height={32} className="w-8 h-8 rounded-full" />
+        <span className="font-medium">{token.name}</span>
+      </div>
+      <span className="text-gray-600">
+        {toTokens(BigInt(amount), tokenDecimals ?? 18)} {token.symbol}
+      </span>
+    </div>
   );
 };
