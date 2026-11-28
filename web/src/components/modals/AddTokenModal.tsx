@@ -2,7 +2,7 @@ import { type FC, useState } from "react";
 import { useGiftItems } from "~/contexts/GiftItemsContext";
 import { type TokenBalance } from "~/types/balances";
 import { createPortal } from "react-dom";
-import { toUnits, ZERO_ADDRESS } from "thirdweb";
+import { toTokens, toUnits, ZERO_ADDRESS } from "thirdweb";
 import { isAddressEqual } from "viem";
 
 interface AddTokenModalProps {
@@ -10,41 +10,59 @@ interface AddTokenModalProps {
   onClose: () => void;
 }
 
+// Parse a user-typed decimal string into token units. Returns null for anything
+// that isn't a plain decimal (e.g. scientific notation).
+const parseAmount = (value: string, decimals: number): bigint | null => {
+  if (!/^\d*\.?\d*$/.test(value) || value === "" || value === ".") return null;
+  const [int = "", frac = ""] = value.split(".");
+  return BigInt(`${int || "0"}${frac.slice(0, decimals).padEnd(decimals, "0")}`);
+};
+
 export const AddTokenModal: FC<AddTokenModalProps> = ({ token, onClose }) => {
   const [amount, setAmount] = useState("");
   const { addERC20, setEthAmount } = useGiftItems();
 
+  const decimals = token.token.baseToken.decimals;
+  const maxAmount = token.token.balance;
+  const maxUnits = toUnits(maxAmount, decimals);
+  const amountUnits = parseAmount(amount, decimals);
+  const isValidAmount = amountUnits !== null && amountUnits > 0n && amountUnits <= maxUnits;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!amount) return;
+    if (!isValidAmount) return;
 
-    const valueUsd = token.token.balanceUSD * (parseFloat(amount) / parseFloat(token.token.balance));
-    const amountUnits = toUnits(amount.toString(), token.token.baseToken.decimals).toString();
+    const share = maxUnits > 0n ? Number((amountUnits * 1_000_000n) / maxUnits) / 1_000_000 : 0;
+    const valueUsd = token.token.balanceUSD * share;
+    const units = amountUnits.toString();
     
     if (isAddressEqual(token.token.baseToken.address as `0x${string}`, ZERO_ADDRESS)) {
-      setEthAmount(amountUnits, valueUsd);
+      setEthAmount(units, valueUsd);
     }
     addERC20(
       token.token.baseToken.address, 
-      amountUnits, 
+      units, 
       valueUsd,
       token.token.baseToken.symbol,
       token.token.baseToken.name,
       token.token.baseToken.imgUrl,
-      token.token.baseToken.decimals,
+      decimals,
     );
     onClose();
   };
 
-  const maxAmount = token.token.balance;
-
+  // Exact bigint math so tiny balances never turn into "1.3e-14".
   const setPercentage = (percentage: number) => {
-    setAmount((parseFloat(maxAmount) * percentage).toString());
+    const units = (maxUnits * BigInt(Math.round(percentage * 100))) / 100n;
+    setAmount(toTokens(units, decimals));
   };
 
   const setUsdAmount = (usdValue: number) => {
-    const tokenAmount = usdValue / token.token.balanceUSD * parseFloat(token.token.balance);
-    setAmount(tokenAmount.toString());
+    if (!token.token.balanceUSD) return;
+    const usdMicros = BigInt(Math.round(usdValue * 1e6));
+    const balanceUsdMicros = BigInt(Math.max(1, Math.round(token.token.balanceUSD * 1e6)));
+    const units = (maxUnits * usdMicros) / balanceUsdMicros;
+    setAmount(toTokens(units > maxUnits ? maxUnits : units, decimals));
   };
 
   const percentageButtons = [
@@ -72,11 +90,10 @@ export const AddTokenModal: FC<AddTokenModalProps> = ({ token, onClose }) => {
             </label>
             <div className="relative">
               <input
-                type="number"
-                step="any"
+                type="text"
+                inputMode="decimal"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                max={maxAmount}
+                onChange={(e) => setAmount(e.target.value.replace(",", "."))}
                 className="block w-full p-4 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
                 placeholder="0.0"
               />
@@ -119,7 +136,7 @@ export const AddTokenModal: FC<AddTokenModalProps> = ({ token, onClose }) => {
             </button>
             <button
               type="submit"
-              disabled={!amount || parseFloat(amount) > parseFloat(maxAmount)}
+              disabled={!isValidAmount}
               className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:bg-gray-400"
             >
               Add
